@@ -4,7 +4,7 @@
   "display_name": "MySQL MCP Server",
   "version": "1.0.2",
   "icon": "icon.png",
-  "description": "Connect Claude to a MySQL database. Inspect schemas and run read/write queries.",
+  "description": "Connect Claude to a MySQL database. Inspect schemas, run read-only queries, and run writes only with your approval.",
   "long_description": "A local MCP server that connects Claude to a MySQL database over a connection pool. Provides tools to inspect schemas, run SELECT queries, and execute INSERT/UPDATE/DELETE statements.",
   "author": {
     "name": "iamdylanngo",
@@ -15,20 +15,31 @@
     "url": "https://github.com/iamdylanngo/mysql-mcp-server.git"
   },
   "license": "MIT",
-  "keywords": ["mysql", "database", "sql", "query"],
+  "keywords": [
+    "mysql",
+    "database",
+    "sql",
+    "query"
+  ],
   "server": {
     "type": "node",
     "entry_point": "build/index.js",
     "mcp_config": {
       "command": "node",
-      "args": ["${__dirname}/build/index.js"],
+      "args": [
+        "${__dirname}/build/index.js"
+      ],
       "env": {
         "DB_HOST": "${user_config.db_host}",
         "DB_PORT": "${user_config.db_port}",
         "DB_USER": "${user_config.db_user}",
         "DB_PASSWORD": "${user_config.db_password}",
         "DB_NAME": "${user_config.db_name}",
-        "DB_POOL_LIMIT": "${user_config.db_pool_limit}"
+        "DB_POOL_LIMIT": "${user_config.db_pool_limit}",
+        "READ_ONLY": "${user_config.read_only}",
+        "ALLOW_DDL": "${user_config.allow_ddl}",
+        "MUTATION_APPROVAL": "${user_config.mutation_approval}",
+        "AUDIT_LOG_FILE": "${user_config.audit_log_file}"
       }
     }
   },
@@ -47,15 +58,19 @@
     },
     {
       "name": "query",
-      "description": "Runs a read-only SELECT query with optional ? placeholder params."
+      "description": "Runs a read-only statement (SELECT/SHOW/DESCRIBE/EXPLAIN/WITH) inside a READ ONLY transaction."
     },
     {
       "name": "mutate",
-      "description": "Runs an INSERT, UPDATE, or DELETE statement with optional params."
+      "description": "Runs an INSERT, UPDATE, DELETE or REPLACE statement (DDL only if enabled). Every call asks the user for approval."
     }
   ],
   "compatibility": {
-    "platforms": ["darwin", "win32", "linux"],
+    "platforms": [
+      "darwin",
+      "win32",
+      "linux"
+    ],
     "runtimes": {
       "node": ">=18.0.0"
     }
@@ -78,7 +93,7 @@
     "db_user": {
       "type": "string",
       "title": "Database User",
-      "description": "MySQL username.",
+      "description": "MySQL username. Use a least-privilege user rather than root.",
       "required": true,
       "default": "root"
     },
@@ -101,6 +116,33 @@
       "description": "Maximum number of connections in the pool.",
       "required": false,
       "default": "10"
+    },
+    "read_only": {
+      "type": "boolean",
+      "title": "Read-only mode",
+      "description": "Disable the mutate tool entirely.",
+      "required": false,
+      "default": false
+    },
+    "allow_ddl": {
+      "type": "boolean",
+      "title": "Allow schema changes",
+      "description": "Allow CREATE/ALTER/DROP/TRUNCATE/RENAME/GRANT/REVOKE through mutate (still requires approval).",
+      "required": false,
+      "default": false
+    },
+    "mutation_approval": {
+      "type": "string",
+      "title": "Mutation approval",
+      "description": "'elicit' (default): the server asks you to approve every write and blocks writes if the client can't ask. 'client': rely on the client's tool permission prompt only.",
+      "required": false,
+      "default": "elicit"
+    },
+    "audit_log_file": {
+      "type": "string",
+      "title": "Audit log file",
+      "description": "Optional path to append a JSON line for every mutation attempt.",
+      "required": false
     }
   }
 }

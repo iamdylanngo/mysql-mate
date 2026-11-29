@@ -1,0 +1,59 @@
+name: Release
+
+# Push a tag like v1.0.3 (or run manually) to build the server,
+# pack it as a .mcpb bundle and attach it to a GitHub Release.
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to release (e.g. v1.0.3). Created if it doesn't exist."
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install and build
+        run: |
+          npm ci
+          npm run build
+
+      - name: Set version from tag
+        run: |
+          VERSION="${TAG#v}"
+          jq --arg v "$VERSION" '.version = $v' manifest.json > manifest.tmp && mv manifest.tmp manifest.json
+          npm pkg set version="$VERSION"
+
+      - name: Keep only runtime dependencies
+        run: npm prune --omit=dev
+
+      - name: Pack .mcpb bundle
+        run: |
+          mkdir -p release
+          npx -y @anthropic-ai/mcpb@2 pack . "release/mysql-mcp-server-${TAG}.mcpb"
+          cp "release/mysql-mcp-server-${TAG}.mcpb" release/mysql-mcp-server.mcpb
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.TAG }}
+          name: ${{ env.TAG }}
+          generate_release_notes: true
+          files: |
+            release/mysql-mcp-server-${{ env.TAG }}.mcpb
+            release/mysql-mcp-server.mcpb

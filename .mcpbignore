@@ -1,0 +1,10 @@
+.env
+.env.*
+.git/
+.github/
+src/
+release/
+*.map
+*.log
+.DS_Store
+tsconfig.json

@@ -1,130 +1,123 @@
 # MySQL MCP Server
 
-A [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server that connects Claude (or any MCP-compatible client) to a MySQL database. It exposes tools for schema inspection and running read/write queries over a stdio transport.
-
-## Tools
-
-| Tool | Description |
-|------|-------------|
-| `select_mysql_version` | Returns the connected MySQL server version |
-| `list_tables` | Lists all tables in the connected database |
-| `describe_table` | Shows columns, types, and constraints for a given table |
-| `query` | Runs a read-only `SELECT` query with optional `?` placeholder params |
-| `mutate` | Runs an `INSERT`, `UPDATE`, or `DELETE` statement with optional params |
-
-> **Note:** `mutate` rejects `SELECT` statements — use `query` for reads.
-
-## Requirements
-
-- Node.js 18+
-- A running MySQL instance
-
-## Quick Install (Recommended)
-
-### 1. Download the plugin
-
-Go to the [Releases](https://github.com/iamdylanngo/mysql-mcp-server/releases) page and download the latest `.mcpb` file (e.g. `mysql-mcp-server-v1.0.1.mcpb`).
-
-### 2. Install the plugin
-
-**Via Claude Code CLI:**
-
-```bash
-claude plugin install mysql-mcp-server-v1.0.1.mcpb
-```
-
-**Via Claude Desktop:**
-
-Double-click the `.mcpb` file — Claude Desktop will prompt you to install it.
-
-### 3. Configure your database connection
-
-After installation, Claude will prompt you to fill in your connection details:
-
-| Field | Default | Description |
-|-------|---------|-------------|
-| Database Host | `127.0.0.1` | MySQL hostname or IP |
-| Database Port | `3306` | MySQL port |
-| Database User | `root` | MySQL username |
-| Database Password | _(empty)_ | MySQL password |
-| Database Name | _(required)_ | Database to connect to |
-| Connection Pool Limit | `10` | Max concurrent connections |
-
-You can update these settings at any time in Claude's plugin settings under **MySQL MCP Server**.
+Let Claude (or any MCP client) read your local MySQL database so you stop switching between your editor, a SQL client and the terminal. **Reads stay read-only, and nothing in your database changes unless you approve it.**
 
 ---
 
-## Manual Setup (from source)
+## The problem
 
-**1. Clone and install dependencies**
+Debugging on a local workstation usually means jumping back and forth:
 
-```bash
-git clone https://github.com/iamdylanngo/mysql-mcp-server
-cd mcp
-npm install
-```
+1. Read the code to work out which tables and columns a feature touches.
+2. Open a SQL client, find the right schema, and write a query by hand.
+3. Copy the results back into your editor or chat, compare them with what the code expects, and repeat.
 
-**2. Configure environment**
+Every round trip takes minutes, and you lose context each time you switch tools. An AI assistant can read your code, but it can't see your data, so it ends up guessing about schemas and row contents.
 
-Copy the sample env file and fill in your database credentials:
+The obvious fix is to give the AI direct database access. That raises a new worry: **what stops it from running an `UPDATE`, `DELETE` or `DROP TABLE` on its own?**
 
-```bash
-cp .env.sample .env
-```
+## The solution
 
-```env
-DB_HOST=127.0.0.1
-DB_PORT=3306
-DB_USER=root
-DB_PASSWORD=root
-DB_NAME=mydb
-DB_POOL_LIMIT=10
-```
+This MCP server connects Claude to your MySQL database with guardrails built in:
 
-**3. Build**
+- **Claude can look on its own.** It lists tables, describes schemas and runs read queries while it reads your code, so it checks its assumptions against real data in the same conversation.
+- **Reads are guaranteed read-only.** The `query` tool accepts only read statements, and runs each one inside a MySQL `READ ONLY` transaction. If something slips past the check, MySQL itself rejects the write.
+- **Every write needs your explicit approval.** The `mutate` tool shows you the exact SQL, its parameters and an estimated row count, and it runs only after you approve. This is enforced by the server, not just by a client setting.
+- **Schema changes are off by default.** You decide whether `DROP`, `ALTER` or `TRUNCATE` are possible at all.
 
-```bash
-npm run build
-```
+The result is that you can let the AI investigate freely, while you stay in control of every change.
 
-## Usage
+---
 
-### Run directly
+## How to use
 
-```bash
-node --env-file=.env build/index.js
-```
+You need Node.js 18+ and a running MySQL database.
 
-### Inspect with MCP Inspector
+### Claude Desktop
+
+1. Download [**mysql-mcp-server.mcpb**](https://github.com/iamdylanngo/mysql-mcp-server/releases/latest/download/mysql-mcp-server.mcpb) (always the latest release).
+2. Double-click it, then fill in your database host, user, password and database name.
+
+### Claude Code
 
 ```bash
-npm run mcp
+git clone https://github.com/iamdylanngo/mysql-mcp-server && cd mysql-mcp-server
+npm install && npm run build
+
+claude mcp add mysql \
+  -e DB_HOST=127.0.0.1 -e DB_USER=claude_reader -e DB_PASSWORD=your_password -e DB_NAME=your_database \
+  -- node "$(pwd)/build/index.js"
 ```
 
-### Connect to Claude Desktop
+Optional settings (read-only mode, schema changes, audit log) are listed under [Configuration](#configuration).
 
-Add the following to your `claude_desktop_config.json`:
+### Example prompts
 
-```json
-{
-  "mcpServers": {
-    "mysql": {
-      "command": "node",
-      "args": ["/[absolute-path]/mysql-mcp-server/build/index.js"],
-      "env": {
-        "DB_HOST": "127.0.0.1",
-        "DB_PORT": "3306",
-        "DB_USER": "root",
-        "DB_PASSWORD": "your_password",
-        "DB_NAME": "your_database",
-        "DB_POOL_LIMIT": "10"
-      }
-    }
-  }
-}
+- "Read `src/orders/service.ts` and check whether the `orders` table actually has the columns it queries."
+- "Why does user 42 see an empty cart? Look at the code and the `cart_items` rows for that user."
+- "Find orders stuck in `pending` for more than a day, then propose a fix."
+- "Mark order 1001 as shipped." (Claude asks you to approve the `UPDATE` before it runs.)
+
+### Tools
+
+| Tool | What it does | Changes data? |
+|------|--------------|---------------|
+| `select_mysql_version` | Returns the MySQL server version | No |
+| `list_tables` | Lists the tables in the connected database | No |
+| `describe_table` | Shows columns, types and constraints for a table | No |
+| `query` | Runs `SELECT`, `SHOW`, `DESCRIBE`, `EXPLAIN` or `WITH … SELECT`, with optional `?` params | No, enforced read-only |
+| `mutate` | Runs `INSERT`, `UPDATE`, `DELETE` or `REPLACE` (and DDL if enabled) | Yes, **only after your approval** |
+
+---
+
+## Why it's safe to use
+
+Each layer works on its own, so one failing doesn't open the door.
+
+| Risk | What stops it |
+|------|---------------|
+| The AI sneaks a write into a "read" | `query` rejects anything that isn't a read statement, and runs reads inside `START TRANSACTION READ ONLY`, so MySQL refuses writes anyway |
+| The AI changes data without asking | `mutate` asks you every single time, showing the SQL, params and estimated affected rows. It runs only if you tick **Approve** and accept |
+| No answer, or a client that can't ask | Fails closed. Declining, cancelling, a 5-minute timeout, or a client without approval-prompt support means the statement is **not** run |
+| "Always allow" set on the tool by mistake | The server still asks, because the approval is enforced server-side |
+| Dropping or altering tables | DDL (`CREATE`, `ALTER`, `DROP`, `TRUNCATE`, `RENAME`, `GRANT`, `REVOKE`) is rejected unless `ALLOW_DDL=true`, and still needs approval when enabled |
+| SQL injection tricks | Stacked statements (`SELECT 1; DROP …`), `/*! … */` executable comments and `INTO OUTFILE` are rejected. `SET`, `CALL`, `LOAD` and `LOCK` are not supported |
+| "What did it change?" | Every write attempt (executed, declined, blocked or failed) is logged as JSON to stderr and, optionally, to `AUDIT_LOG_FILE` |
+
+Read tools are marked `readOnlyHint: true` and `mutate` is marked `destructiveHint: true`, so clients can show the right level of caution. You can safely set the read tools to **Always allow**, and investigation will flow without prompts.
+
+### What an approval looks like
+
+```
+The AI wants to run an UPDATE statement:
+
+UPDATE orders SET status = ? WHERE id = ?
+
+Params: ["shipped", 1001]
+
+Estimated rows affected: ~1
+
+[ ] Approve this database change        [Accept] [Decline]
 ```
 
-## Environment Variables
+### Recommended setup
+
+1. **Use a dedicated MySQL user, not `root`.** The database's own permissions are the strongest guard.
+   ```sql
+   -- Investigation only
+   CREATE USER 'claude_reader'@'localhost' IDENTIFIED BY '...';
+   GRANT SELECT ON your_database.* TO 'claude_reader'@'localhost';
+
+   -- Or allow approved writes on specific tables
+   GRANT SELECT, INSERT, UPDATE, DELETE ON your_database.orders TO 'claude_writer'@'localhost';
+   ```
+2. **Turn on `READ_ONLY=true`** when you only want investigation.
+3. **Point it at local or staging databases.** Don't connect it to production.
+4. **Set `AUDIT_LOG_FILE`** if you want a record of every change.
+
+---
+
+## Configuration
 
 | Variable | Default | Description |
 |----------|---------|-------------|
@@ -134,12 +127,26 @@ Add the following to your `claude_desktop_config.json`:
 | `DB_PASSWORD` | _(empty)_ | MySQL password |
 | `DB_NAME` | `mydb` | Database name |
 | `DB_POOL_LIMIT` | `10` | Connection pool size |
+| `READ_ONLY` | `false` | `true` removes the `mutate` tool |
+| `ALLOW_DDL` | `false` | `true` allows schema changes through `mutate` (still approved) |
+| `MUTATION_APPROVAL` | `elicit` | `elicit`: the server asks you to approve each write, and blocks writes if the client can't ask. `client`: rely only on the client's own tool permission prompt |
+| `AUDIT_LOG_FILE` | _(unset)_ | File to append one JSON line per write attempt |
 
-## Tech Stack
+## Releasing
 
-- [MCP SDK](https://github.com/modelcontextprotocol/typescript-sdk) — MCP server framework
-- [mysql2](https://github.com/sidorares/node-mysql2) — MySQL client with promise support
-- [Zod](https://zod.dev/) — Input schema validation
+Releases are built automatically by [`.github/workflows/release.yml`](.github/workflows/release.yml):
+
+```bash
+git tag v1.0.3 && git push origin v1.0.3
+```
+
+The workflow builds the server, sets the version from the tag, packs the `.mcpb` bundle and attaches it to a GitHub Release. You can also run it by hand from the **Actions** tab.
+
+## Tech stack
+
+- [MCP SDK](https://github.com/modelcontextprotocol/typescript-sdk): MCP server framework
+- [mysql2](https://github.com/sidorares/node-mysql2): MySQL client with promise support
+- [Zod](https://zod.dev/): input schema validation
 - TypeScript
 
 ## License
