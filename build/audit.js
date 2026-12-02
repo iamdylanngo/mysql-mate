@@ -6,10 +6,10 @@ import { safetyConfig } from "./config.js";
  */
 export async function audit(record) {
     const line = JSON.stringify({ ts: new Date().toISOString(), ...record });
-    process.stderr.write(`[mysql-mcp audit] ${line}\n`);
+    process.stderr.write(`[mysql-mate audit] ${line}\n`);
     if (safetyConfig.auditLogFile) {
         await appendFile(safetyConfig.auditLogFile, line + "\n").catch((err) => {
-            process.stderr.write(`[mysql-mcp audit] failed to write ${safetyConfig.auditLogFile}: ${err}\n`);
+            process.stderr.write(`[mysql-mate audit] failed to write ${safetyConfig.auditLogFile}: ${err}\n`);
         });
     }
 }

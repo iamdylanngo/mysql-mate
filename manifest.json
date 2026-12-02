@@ -1,18 +1,18 @@
 {
   "manifest_version": "0.4",
-  "name": "mysql-mcp-server",
-  "display_name": "MySQL MCP Server",
+  "name": "mysql-mate",
+  "display_name": "MySQL Mate",
   "version": "1.0.2",
   "icon": "icon.png",
   "description": "Connect Claude to a MySQL database. Inspect schemas, run read-only queries, and run writes only with your approval.",
   "long_description": "A local MCP server that connects Claude to a MySQL database over a connection pool. Provides tools to inspect schemas, run SELECT queries, and execute INSERT/UPDATE/DELETE statements.",
   "author": {
     "name": "iamdylanngo",
-    "url": "https://github.com/iamdylanngo/mysql-mcp-server"
+    "url": "https://github.com/iamdylanngo/mysql-mate"
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/iamdylanngo/mysql-mcp-server.git"
+    "url": "https://github.com/iamdylanngo/mysql-mate.git"
   },
   "license": "MIT",
   "keywords": [
@@ -38,7 +38,6 @@
         "DB_POOL_LIMIT": "${user_config.db_pool_limit}",
         "READ_ONLY": "${user_config.read_only}",
         "ALLOW_DDL": "${user_config.allow_ddl}",
-        "MUTATION_APPROVAL": "${user_config.mutation_approval}",
         "AUDIT_LOG_FILE": "${user_config.audit_log_file}"
       }
     }
@@ -130,13 +129,6 @@
       "description": "Allow CREATE/ALTER/DROP/TRUNCATE/RENAME/GRANT/REVOKE through mutate (still requires approval).",
       "required": false,
       "default": false
-    },
-    "mutation_approval": {
-      "type": "string",
-      "title": "Mutation approval",
-      "description": "'elicit' (default): the server asks you to approve every write and blocks writes if the client can't ask. 'client': rely on the client's tool permission prompt only.",
-      "required": false,
-      "default": "elicit"
     },
     "audit_log_file": {
       "type": "string",

@@ -1,7 +1,7 @@
 name: Release
 
 # Push a tag like v1.0.3 (or run manually) to build the server,
-# pack it as a .mcpb bundle and attach it to a GitHub Release.
+# publish it to npm, pack it as a .mcpb bundle and attach it to a GitHub Release.
 on:
   push:
     tags:
@@ -14,6 +14,7 @@ on:
 
 permissions:
   contents: write
+  id-token: write # npm trusted publishing + provenance
 
 jobs:
   release:
@@ -27,6 +28,11 @@ jobs:
         with:
           node-version: 22
           cache: npm
+          registry-url: https://registry.npmjs.org
+
+      # Trusted publishing (OIDC) needs npm 11.5.1+
+      - name: Update npm
+        run: npm install -g npm@latest
 
       - name: Install and build
         run: |
@@ -39,14 +45,26 @@ jobs:
           jq --arg v "$VERSION" '.version = $v' manifest.json > manifest.tmp && mv manifest.tmp manifest.json
           npm pkg set version="$VERSION"
 
+      - name: Publish to npm
+        run: |
+          VERSION="${TAG#v}"
+          if npm view "$(npm pkg get name | tr -d '"')@$VERSION" version >/dev/null 2>&1; then
+            echo "Version $VERSION is already on npm, skipping publish."
+          else
+            npm publish --provenance --access public
+          fi
+        env:
+          # Only needed if trusted publishing isn't set up on npmjs.com yet
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
       - name: Keep only runtime dependencies
         run: npm prune --omit=dev
 
       - name: Pack .mcpb bundle
         run: |
           mkdir -p release
-          npx -y @anthropic-ai/mcpb@2 pack . "release/mysql-mcp-server-${TAG}.mcpb"
-          cp "release/mysql-mcp-server-${TAG}.mcpb" release/mysql-mcp-server.mcpb
+          npx -y @anthropic-ai/mcpb@2 pack . "release/mysql-mate-${TAG}.mcpb"
+          cp "release/mysql-mate-${TAG}.mcpb" release/mysql-mate.mcpb
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
@@ -55,5 +73,5 @@ jobs:
           name: ${{ env.TAG }}
           generate_release_notes: true
           files: |
-            release/mysql-mcp-server-${{ env.TAG }}.mcpb
-            release/mysql-mcp-server.mcpb
+            release/mysql-mate-${{ env.TAG }}.mcpb
+            release/mysql-mate.mcpb

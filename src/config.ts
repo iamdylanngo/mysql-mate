@@ -22,28 +22,18 @@ function envBool(name: string, fallback: boolean): boolean {
   return v === "true" || v === "1" || v === "yes";
 }
 
-export type MutationApproval = "elicit" | "client";
-
 export interface SafetyConfig {
   /** When true the `mutate` tool is not registered at all. */
   readOnly: boolean;
   /** Allow CREATE/ALTER/DROP/TRUNCATE/RENAME/GRANT/REVOKE through `mutate`. */
   allowDdl: boolean;
-  /**
-   * "elicit" (default): every mutation asks the user through MCP elicitation and is
-   * blocked if the client can't ask. "client": rely only on the client's tool prompt.
-   */
-  mutationApproval: MutationApproval;
   /** Optional file path; audit records are always written to stderr too. */
   auditLogFile: string | undefined;
 }
 
-const approvalEnv = process.env.MUTATION_APPROVAL?.trim().toLowerCase();
-
 export const safetyConfig: SafetyConfig = {
   readOnly: envBool("READ_ONLY", false),
   allowDdl: envBool("ALLOW_DDL", false),
-  mutationApproval: approvalEnv === "client" ? "client" : "elicit",
   auditLogFile:
     process.env.AUDIT_LOG_FILE && !process.env.AUDIT_LOG_FILE.startsWith("${")
       ? process.env.AUDIT_LOG_FILE

@@ -1,4 +1,4 @@
-# MySQL MCP Server
+# MySQL Mate
 
 Let Claude (or any MCP client) read your local MySQL database so you stop switching between your editor, a SQL client and the terminal. **Reads stay read-only, and nothing in your database changes unless you approve it.**
 
@@ -35,17 +35,42 @@ You need Node.js 18+ and a running MySQL database.
 
 ### Claude Desktop
 
-1. Download [**mysql-mcp-server.mcpb**](https://github.com/iamdylanngo/mysql-mcp-server/releases/latest/download/mysql-mcp-server.mcpb) (always the latest release).
+1. Download [**mysql-mate.mcpb**](https://github.com/iamdylanngo/mysql-mate/releases/latest/download/mysql-mate.mcpb) (always the latest release).
 2. Double-click it, then fill in your database host, user, password and database name.
 
 ### Claude Code
 
 ```bash
-git clone https://github.com/iamdylanngo/mysql-mcp-server && cd mysql-mcp-server
-npm install && npm run build
-
 claude mcp add mysql \
   -e DB_HOST=127.0.0.1 -e DB_USER=claude_reader -e DB_PASSWORD=your_password -e DB_NAME=your_database \
+  -- npx -y mysql-mate
+```
+
+### Other MCP clients (Cursor, VS Code, Claude Desktop JSON config…)
+
+```json
+{
+  "mcpServers": {
+    "mysql": {
+      "command": "npx",
+      "args": ["-y", "mysql-mate"],
+      "env": {
+        "DB_HOST": "127.0.0.1",
+        "DB_USER": "claude_reader",
+        "DB_PASSWORD": "your_password",
+        "DB_NAME": "your_database"
+      }
+    }
+  }
+}
+```
+
+### From source
+
+```bash
+git clone https://github.com/iamdylanngo/mysql-mate && cd mysql-mate
+npm install && npm run build
+claude mcp add mysql -e DB_HOST=127.0.0.1 -e DB_USER=claude_reader -e DB_PASSWORD=your_password -e DB_NAME=your_database \
   -- node "$(pwd)/build/index.js"
 ```
 
@@ -78,8 +103,9 @@ Each layer works on its own, so one failing doesn't open the door.
 |------|---------------|
 | The AI sneaks a write into a "read" | `query` rejects anything that isn't a read statement, and runs reads inside `START TRANSACTION READ ONLY`, so MySQL refuses writes anyway |
 | The AI changes data without asking | `mutate` asks you every single time, showing the SQL, params and estimated affected rows. It runs only if you tick **Approve** and accept |
-| No answer, or a client that can't ask | Fails closed. Declining, cancelling, a 5-minute timeout, or a client without approval-prompt support means the statement is **not** run |
-| "Always allow" set on the tool by mistake | The server still asks, because the approval is enforced server-side |
+| No answer | Fails closed. Declining, cancelling or a 5-minute timeout means the statement is **not** run |
+| A client that can't show the server prompt | Falls back to the client's own tool permission prompt for `mutate` (keep it on **Ask**, not **Always allow**) |
+| "Always allow" set on the tool by mistake | The server still asks when the client supports approval prompts. Clients without them rely on the tool prompt only |
 | Dropping or altering tables | DDL (`CREATE`, `ALTER`, `DROP`, `TRUNCATE`, `RENAME`, `GRANT`, `REVOKE`) is rejected unless `ALLOW_DDL=true`, and still needs approval when enabled |
 | SQL injection tricks | Stacked statements (`SELECT 1; DROP …`), `/*! … */` executable comments and `INTO OUTFILE` are rejected. `SET`, `CALL`, `LOAD` and `LOCK` are not supported |
 | "What did it change?" | Every write attempt (executed, declined, blocked or failed) is logged as JSON to stderr and, optionally, to `AUDIT_LOG_FILE` |
@@ -129,7 +155,6 @@ Estimated rows affected: ~1
 | `DB_POOL_LIMIT` | `10` | Connection pool size |
 | `READ_ONLY` | `false` | `true` removes the `mutate` tool |
 | `ALLOW_DDL` | `false` | `true` allows schema changes through `mutate` (still approved) |
-| `MUTATION_APPROVAL` | `elicit` | `elicit`: the server asks you to approve each write, and blocks writes if the client can't ask. `client`: rely only on the client's own tool permission prompt |
 | `AUDIT_LOG_FILE` | _(unset)_ | File to append one JSON line per write attempt |
 
 ## Releasing
@@ -140,7 +165,19 @@ Releases are built automatically by [`.github/workflows/release.yml`](.github/wo
 git tag v1.0.3 && git push origin v1.0.3
 ```
 
-The workflow builds the server, sets the version from the tag, packs the `.mcpb` bundle and attaches it to a GitHub Release. You can also run it by hand from the **Actions** tab.
+The workflow builds the server, sets the version from the tag, publishes [`mysql-mate`](https://www.npmjs.com/package/mysql-mate) to npm (with provenance), packs the `.mcpb` bundle and attaches it to a GitHub Release. You can also run it by hand from the **Actions** tab. A version that's already on npm is skipped, so re-running a release is safe.
+
+**npm authentication**, one of:
+
+- **Trusted publishing (recommended):** on npmjs.com, open the package's **Settings → Trusted publishing**, add GitHub Actions with repository `iamdylanngo/mysql-mate` and workflow `release.yml`. No secret needed.
+- **Token:** create a granular access token with publish rights and save it as the `NPM_TOKEN` repository secret.
+
+Trusted publishing can only be set up once the package exists, so do the very first publish by hand:
+
+```bash
+npm login
+npm publish --access public
+```
 
 ## Tech stack
 

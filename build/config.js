@@ -12,11 +12,9 @@ function envBool(name, fallback) {
         return fallback; // unset or unfilled mcpb placeholder
     return v === "true" || v === "1" || v === "yes";
 }
-const approvalEnv = process.env.MUTATION_APPROVAL?.trim().toLowerCase();
 export const safetyConfig = {
     readOnly: envBool("READ_ONLY", false),
     allowDdl: envBool("ALLOW_DDL", false),
-    mutationApproval: approvalEnv === "client" ? "client" : "elicit",
     auditLogFile: process.env.AUDIT_LOG_FILE && !process.env.AUDIT_LOG_FILE.startsWith("${")
         ? process.env.AUDIT_LOG_FILE
         : undefined,

@@ -24,7 +24,8 @@ type ApprovalResult = { approved: true } | { approved: false; outcome: "declined
 
 /**
  * Ask the human, through the MCP client, to approve one mutation.
- * Fails closed: no elicitation support, a timeout or any error means "not approved".
+ * Clients without elicitation fall back to their own tool permission prompt.
+ * A decline, timeout or any error means "not approved".
  */
 async function requestApproval(
      server: McpServer,
@@ -32,19 +33,11 @@ async function requestApproval(
      sql: string,
      params: unknown[]
 ): Promise<ApprovalResult> {
-     if (safetyConfig.mutationApproval === "client") {
-          return { approved: true };
-     }
-
      const caps = server.server.getClientCapabilities();
      if (!caps?.elicitation) {
-          return {
-               approved: false,
-               outcome: "blocked",
-               reason:
-                    "Blocked: this MCP client cannot show an approval prompt (no elicitation support), " +
-                    "and every mutation requires human approval. Set MUTATION_APPROVAL=client to rely on the client's own tool prompt instead.",
-          };
+          // Client can't show our prompt (e.g. Claude Desktop/Code via a bridge):
+          // fall back to the client's own tool permission prompt.
+          return { approved: true };
      }
 
      const estimate =
@@ -163,7 +156,7 @@ export function registerTools(server: McpServer) {
      );
 
      if (safetyConfig.readOnly) {
-          process.stderr.write("[mysql-mcp] READ_ONLY=true: the 'mutate' tool is disabled.\n");
+          process.stderr.write("[mysql-mate] READ_ONLY=true: the 'mutate' tool is disabled.\n");
           return;
      }
 
