@@ -3,6 +3,7 @@
 .git/
 .github/
 src/
+scripts/
 release/
 *.map
 *.log

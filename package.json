@@ -8,6 +8,7 @@
     "build": "tsc && chmod 755 build/index.js",
     "pack": "mcpb pack . release/mysql-mate-v$npm_package_version.mcpb",
     "build:bundle": "npm run build && npm run pack",
+    "build:codex": "npm run build && node scripts/build-codex.mjs",
     "mcp": "npx @modelcontextprotocol/inspector node --env-file=.env build/index.js",
     "prepublishOnly": "npm run build"
   },

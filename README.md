@@ -76,6 +76,41 @@ claude mcp add mysql -e DB_HOST=127.0.0.1 -e DB_USER=claude_reader -e DB_PASSWOR
 
 Optional settings (read-only mode, schema changes, audit log) are listed under [Configuration](#configuration).
 
+### Install the Codex plugin
+
+You'll need a source checkout of this repository, Node.js 18+ with npm, the
+`codex` CLI, and a MySQL server you can connect to.
+
+1. From the repository root, build and register the local marketplace.
+
+   ```bash
+   npm ci
+   npm run build:codex
+   codex plugin marketplace add ./release/codex
+   ```
+
+2. Install MySQL Mate from that marketplace.
+
+   ```bash
+   codex plugin add mysql-mate@mysql-mate
+   ```
+
+   You can also open the Plugins Directory in Codex desktop and install
+   **MySQL Mate** from the local **MySQL Mate** marketplace.
+
+3. Set `DB_HOST`, `DB_USER`, `DB_PASSWORD`, and `DB_NAME` in the environment
+   used to launch Codex. Set `DB_PORT` if MySQL uses a port other than `3306`.
+   Codex also needs `node` on its `PATH`. See [Configuration](#configuration)
+   for defaults. The plugin runs in read-only mode and does not load the
+   repository's `.env` file.
+
+4. Restart Codex so it picks up the plugin and connection settings. In a new
+   chat, ask: “Use MySQL Mate to list the tables in my configured database.”
+
+If MySQL Mate is missing, run `codex plugin list --marketplace mysql-mate`
+to check the installation. If it appears but cannot connect, check the
+`DB_*` values in the environment Codex was launched with.
+
 ### Example prompts
 
 - "Read `src/orders/service.ts` and check whether the `orders` table actually has the columns it queries."
